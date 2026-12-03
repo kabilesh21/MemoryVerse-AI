@@ -73,9 +73,9 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const resetPassword = async (email, newPassword) => {
+  const resetPassword = async (email, otp, newPassword) => {
     try {
-      await axios.post('/api/auth/reset-password', { email, newPassword });
+      await axios.post('/api/auth/reset-password', { email, otp, newPassword });
       return { success: true };
     } catch (err) {
       return {

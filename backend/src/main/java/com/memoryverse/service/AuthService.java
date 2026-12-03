@@ -23,6 +23,8 @@ import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.beans.factory.annotation.Value;
 import jakarta.mail.internet.MimeMessage;
 import org.springframework.stereotype.Service;
+import java.security.SecureRandom;
+import java.time.LocalDateTime;
 
 @Service
 public class AuthService {
@@ -100,55 +102,74 @@ public class AuthService {
     @Autowired
     private JavaMailSender mailSender;
 
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+
     public void forgotPassword(ForgotPasswordRequest request) {
         User user = userRepository.findByEmail(request.getEmail())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "No user found with email: " + request.getEmail()));
-        
+
+        String otp = String.format("%06d", SECURE_RANDOM.nextInt(1000000));
+        user.setOtpCode(otp);
+        user.setOtpExpiry(LocalDateTime.now().plusMinutes(10));
+        userRepository.save(user);
+
         try {
             MimeMessage mimeMessage = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, "utf-8");
-            
+
             if (mailFrom != null && !mailFrom.isBlank()) {
                 helper.setFrom(mailFrom);
             }
             helper.setTo(user.getEmail());
-            helper.setSubject("🔑 SecurizeVault - Password Reset Request 🔒");
-            
+            helper.setSubject("🔑 SecurizeVault - Your 6-Digit Verification OTP 🔒");
+
             String htmlContent = "<div style=\"font-family: 'Outfit', 'Inter', sans-serif; max-width: 600px; margin: 0 auto; padding: 30px; background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 24px; color: #1E293B;\">"
                     + "  <div style=\"text-align: center; margin-bottom: 24px;\">"
                     + "    <h2 style=\"color: #0F172A; font-size: 24px; font-weight: 800; margin: 0;\">Securize<span style=\"color: #0EA5E9;\">Vault</span></h2>"
                     + "  </div>"
                     + "  <hr style=\"border: none; border-top: 1.5px solid #F1F5F9; margin-bottom: 24px;\" />"
                     + "  <h3 style=\"color: #1E293B; font-size: 18px; font-weight: 700; margin-top: 0;\">Hello " + user.getUsername() + " 👋,</h3>"
-                    + "  <p style=\"font-size: 14px; line-height: 1.6; color: #475569;\">You requested a password reset for your <strong>SecurizeVault</strong> account. Don't worry, we've got you covered! 🔒</p>"
-                    + "  <p style=\"font-size: 14px; line-height: 1.6; color: #475569;\">Click the button below to securely reset your credentials and log back in:</p>"
+                    + "  <p style=\"font-size: 14px; line-height: 1.6; color: #475569;\">You requested a password reset for your <strong>SecurizeVault</strong> account. Use the 6-digit OTP below to verify your identity: 🔒</p>"
                     + "  <div style=\"text-align: center; margin: 30px 0;\">"
-                    + "    <a href=\"" + frontendUrl + "/reset-password?email=" + user.getEmail() + "\" style=\"display: inline-block; padding: 12px 28px; background: linear-gradient(135deg, #0EA5E9 0%, #0284C7 100%); color: #FFFFFF; font-weight: 700; font-size: 13px; text-decoration: none; border-radius: 12px; box-shadow: 0 4px 12px rgba(14, 165, 233, 0.25); text-transform: uppercase; letter-spacing: 0.5px;\">Reset Password 🔑</a>"
+                    + "    <div style=\"display: inline-block; padding: 16px 32px; background: linear-gradient(135deg, #0EA5E9 0%, #0284C7 100%); color: #FFFFFF; font-weight: 800; font-size: 28px; letter-spacing: 8px; border-radius: 14px; box-shadow: 0 4px 12px rgba(14, 165, 233, 0.25);\">"
+                    + otp
+                    + "    </div>"
                     + "  </div>"
-                    + "  <p style=\"font-size: 12px; color: #64748B; line-height: 1.6;\">If the button above does not work, copy and paste this link into your web browser:</p>"
-                    + "  <p style=\"font-size: 12px; color: #0EA5E9; word-break: break-all;\"><a href=\"" + frontendUrl + "/reset-password?email=" + user.getEmail() + "\" style=\"color: #0EA5E9; text-decoration: underline;\">" + frontendUrl + "/reset-password?email=" + user.getEmail() + "</a></p>"
+                    + "  <p style=\"font-size: 13px; color: #475569; text-align: center;\">This OTP is valid for <strong>10 minutes</strong>. Do not share this code with anyone.</p>"
                     + "  <p style=\"font-size: 12px; color: #94A3B8; margin-top: 24px;\">If you did not make this request, please ignore this email. Your credentials remain safe.</p>"
                     + "  <hr style=\"border: none; border-top: 1.5px solid #F1F5F9; margin: 24px 0;\" />"
                     + "  <p style=\"font-size: 12px; color: #64748B; text-align: center; margin: 0;\">Warm regards,<br /><strong>SecurizeVault Security Team</strong></p>"
                     + "</div>";
 
             helper.setText(htmlContent, true);
-            
+
             mailSender.send(mimeMessage);
-            System.out.println("[MemoryVerse] Password reset email sent successfully to: " + user.getEmail());
+            System.out.println("[MemoryVerse] OTP verification email sent successfully.");
         } catch (Exception e) {
             System.err.println("[MemoryVerse] Email send failed (" + e.getClass().getSimpleName() + "). Check mail configuration.");
-            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to send reset email. Please check mail configuration.");
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to send OTP email. Please check mail configuration.");
         }
     }
 
     public void resetPassword(ResetPasswordRequest request) {
         User user = userRepository.findByEmail(request.getEmail())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "No user found with email: " + request.getEmail()));
-        
+
+        if (request.getOtp() == null || request.getOtp().trim().isEmpty()
+                || user.getOtpCode() == null
+                || !user.getOtpCode().equals(request.getOtp().trim())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid OTP code.");
+        }
+
+        if (user.getOtpExpiry() == null || LocalDateTime.now().isAfter(user.getOtpExpiry())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "OTP has expired. Please request a new one.");
+        }
+
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        user.setOtpCode(null);
+        user.setOtpExpiry(null);
         userRepository.save(user);
-        System.out.println("[MemoryVerse] Password reset successfully for user: " + user.getEmail());
+        System.out.println("[MemoryVerse] Password reset successfully via OTP.");
     }
 
     public void changePassword(Long userId, ChangePasswordRequest request) {

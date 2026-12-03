@@ -37,7 +37,7 @@ public class AuthController {
     public ResponseEntity<Map<String, String>> forgotPassword(@RequestBody ForgotPasswordRequest request) {
         authService.forgotPassword(request);
         Map<String, String> response = new HashMap<>();
-        response.put("message", "If an account exists for " + request.getEmail() + ", a password reset link has been sent!");
+        response.put("message", "If an account exists for " + request.getEmail() + ", a 6-digit OTP has been sent!");
         return ResponseEntity.ok(response);
     }
 

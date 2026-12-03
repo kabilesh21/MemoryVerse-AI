@@ -41,6 +41,12 @@ public class User {
     @Column(length = 20)
     private String dob;
 
+    @Column(name = "otp_code", length = 10)
+    private String otpCode;
+
+    @Column(name = "otp_expiry")
+    private LocalDateTime otpExpiry;
+
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 

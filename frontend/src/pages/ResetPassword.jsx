@@ -2,26 +2,53 @@ import React, { useState } from 'react';
 import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { motion } from 'framer-motion';
-import { FiLock, FiArrowLeft, FiCheckCircle } from 'react-icons/fi';
+import { FiLock, FiMail, FiKey, FiArrowLeft, FiCheckCircle } from 'react-icons/fi';
 
 const ResetPassword = () => {
   const [searchParams] = useSearchParams();
-  const email = searchParams.get('email') || '';
+  const initialEmail = searchParams.get('email') || '';
+  const [email, setEmail] = useState(initialEmail);
+  const [otp, setOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
+  const [info, setInfo] = useState('');
   const [success, setSuccess] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [resending, setResending] = useState(false);
 
-  const { resetPassword } = useAuth();
+  const { resetPassword, forgotPassword } = useAuth();
   const navigate = useNavigate();
+
+  const handleResendOtp = async () => {
+    setError('');
+    setInfo('');
+    if (!email) {
+      setError('Please enter your email address first');
+      return;
+    }
+    setResending(true);
+    const res = await forgotPassword(email);
+    setResending(false);
+    if (res.success) {
+      setInfo('A new 6-digit OTP has been sent to your email.');
+    } else {
+      setError(res.error);
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setInfo('');
 
-    if (!newPassword || !confirmPassword) {
+    if (!email || !otp || !newPassword || !confirmPassword) {
       setError('Please fill in all fields');
+      return;
+    }
+
+    if (!/^\d{6}$/.test(otp.trim())) {
+      setError('Please enter a valid 6-digit OTP');
       return;
     }
 
@@ -36,7 +63,7 @@ const ResetPassword = () => {
     }
 
     setLoading(true);
-    const res = await resetPassword(email, newPassword);
+    const res = await resetPassword(email, otp.trim(), newPassword);
     setLoading(false);
 
     if (res.success) {
@@ -95,13 +122,74 @@ const ResetPassword = () => {
                 </div>
               )}
 
-              {/* Email (Read Only Display) */}
-              {email && (
-                <div className="p-3.5 bg-indigo-50/50 border border-indigo-100 rounded-xl">
-                  <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-400">Resetting Account for</span>
-                  <span className="text-xs font-bold text-slate-700">{email}</span>
+              {info && (
+                <div
+                  className="p-3 rounded-xl text-xs font-semibold border"
+                  style={{ background: '#ECFDF5', borderColor: '#A7F3D0', color: '#047857' }}
+                >
+                  {info}
                 </div>
               )}
+
+              {/* Email */}
+              {initialEmail ? (
+                <div className="p-3.5 bg-indigo-50/50 border border-indigo-100 rounded-xl">
+                  <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-400">Verifying OTP for</span>
+                  <span className="text-xs font-bold text-slate-700">{email}</span>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <label className="text-[11px] font-bold uppercase tracking-widest text-slate-500">
+                    Email Address
+                  </label>
+                  <div className="relative flex items-center">
+                    <FiMail className="absolute left-4 text-slate-400" size={15} />
+                    <input
+                      type="email"
+                      placeholder="you@university.edu"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className="w-full rounded-xl pl-11 pr-4 py-3 text-xs text-slate-800 outline-none transition-all duration-300 placeholder-slate-400"
+                      style={{ background: '#FFFFFF', border: '1.5px solid #AEC8C8', boxShadow: 'inset 0 1px 3px rgba(0,0,0,0.02)' }}
+                      onFocus={e => e.target.style.borderColor = '#3AAFAA'}
+                      onBlur={e => e.target.style.borderColor = '#AEC8C8'}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* 6-Digit OTP */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="text-[11px] font-bold uppercase tracking-widest text-slate-500">
+                    6-Digit OTP Code
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleResendOtp}
+                    disabled={resending}
+                    className="text-[11px] font-bold hover:underline disabled:opacity-50"
+                    style={{ color: '#237F7B' }}
+                  >
+                    {resending ? 'Sending...' : 'Resend OTP'}
+                  </button>
+                </div>
+                <div className="relative flex items-center">
+                  <FiKey className="absolute left-4 text-slate-400" size={15} />
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    placeholder="Enter 6-digit OTP"
+                    value={otp}
+                    onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    className="w-full rounded-xl pl-11 pr-4 py-3 text-sm font-bold tracking-[0.35em] text-slate-800 outline-none transition-all duration-300 placeholder:tracking-normal placeholder:font-normal placeholder:text-xs placeholder-slate-400"
+                    style={{ background: '#FFFFFF', border: '1.5px solid #AEC8C8', boxShadow: 'inset 0 1px 3px rgba(0,0,0,0.02)' }}
+                    onFocus={e => e.target.style.borderColor = '#3AAFAA'}
+                    onBlur={e => e.target.style.borderColor = '#AEC8C8'}
+                  />
+                </div>
+              </div>
 
               {/* New Password */}
               <div className="space-y-2">

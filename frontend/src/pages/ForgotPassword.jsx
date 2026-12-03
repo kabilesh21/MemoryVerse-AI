@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { motion } from 'framer-motion';
 import { FiMail, FiArrowLeft, FiCheckCircle } from 'react-icons/fi';
@@ -11,6 +11,7 @@ const ForgotPassword = () => {
   const [loading, setLoading] = useState(false);
 
   const { forgotPassword } = useAuth();
+  const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -27,6 +28,9 @@ const ForgotPassword = () => {
 
     if (res.success) {
       setSuccess(true);
+      setTimeout(() => {
+        navigate(`/reset-password?email=${encodeURIComponent(email)}`);
+      }, 1000);
     } else {
       setError(res.error);
     }
@@ -65,18 +69,17 @@ const ForgotPassword = () => {
             <div className="space-y-5 text-center py-4">
               <FiCheckCircle size={52} className="mx-auto" style={{ color: '#10B981' }} />
               <div>
-                <p className="font-black text-slate-800 text-sm">Reset link sent!</p>
+                <p className="font-black text-slate-800 text-sm">6-Digit OTP Sent!</p>
                 <p className="text-xs text-slate-550 mt-1.5 leading-relaxed">
-                  If an account exists for <strong>{email}</strong>, a reset link has been dispatched. Check your inbox and spam folder.
+                  A 6-digit verification OTP has been sent to <strong>{email}</strong>. Redirecting to OTP verification...
                 </p>
               </div>
               <Link
-                to="/login"
+                to={`/reset-password?email=${encodeURIComponent(email)}`}
                 className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-xs font-bold text-white transition-all active:scale-[0.98]"
                 style={{ background: 'linear-gradient(135deg, #3AAFAA 0%, #237F7B 100%)', boxShadow: '0 4px 18px rgba(58,175,170,0.2)' }}
               >
-                <FiArrowLeft size={14} />
-                <span>Return to Login</span>
+                <span>Enter OTP Now</span>
               </Link>
             </div>
           ) : (
@@ -118,7 +121,7 @@ const ForgotPassword = () => {
                 {loading ? (
                   <div className="h-5 w-5 animate-spin rounded-full border-2 border-white border-t-transparent"></div>
                 ) : (
-                  <span>Send Reset Link</span>
+                  <span>Send 6-Digit OTP</span>
                 )}
               </button>
 
