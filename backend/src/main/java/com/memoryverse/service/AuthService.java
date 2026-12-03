@@ -30,6 +30,9 @@ public class AuthService {
     @Value("${app.frontend-url:http://localhost:5173}")
     private String frontendUrl;
 
+    @Value("${spring.mail.username:}")
+    private String mailFrom;
+
     @Autowired
     private AuthenticationManager authenticationManager;
 
@@ -105,7 +108,9 @@ public class AuthService {
             MimeMessage mimeMessage = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, "utf-8");
             
-            helper.setFrom("postmanmail21@gmail.com");
+            if (mailFrom != null && !mailFrom.isBlank()) {
+                helper.setFrom(mailFrom);
+            }
             helper.setTo(user.getEmail());
             helper.setSubject("🔑 SecurizeVault - Password Reset Request 🔒");
             
@@ -132,8 +137,8 @@ public class AuthService {
             mailSender.send(mimeMessage);
             System.out.println("[MemoryVerse] Password reset email sent successfully to: " + user.getEmail());
         } catch (Exception e) {
-            System.err.println("[MemoryVerse] Email send failed (check App Password config): " + e.getMessage());
-            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to send reset email: " + e.getMessage());
+            System.err.println("[MemoryVerse] Email send failed (" + e.getClass().getSimpleName() + "). Check mail configuration.");
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to send reset email. Please check mail configuration.");
         }
     }
 
