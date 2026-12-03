@@ -23,8 +23,16 @@ import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.beans.factory.annotation.Value;
 import jakarta.mail.internet.MimeMessage;
 import org.springframework.stereotype.Service;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.Map;
 
 @Service
 public class AuthService {
@@ -34,6 +42,12 @@ public class AuthService {
 
     @Value("${spring.mail.username:}")
     private String mailFrom;
+
+    @Value("${app.mail.webhook-url:}")
+    private String mailWebhookUrl;
+
+    @Value("${app.mail.webhook-secret:}")
+    private String mailWebhookSecret;
 
     @Autowired
     private AuthenticationManager authenticationManager;
@@ -113,41 +127,76 @@ public class AuthService {
         user.setOtpExpiry(LocalDateTime.now().plusMinutes(10));
         userRepository.save(user);
 
+        String subject = "🔑 SecurizeVault - Your 6-Digit Verification OTP 🔒";
+        String htmlContent = "<div style=\"font-family: 'Outfit', 'Inter', sans-serif; max-width: 600px; margin: 0 auto; padding: 30px; background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 24px; color: #1E293B;\">"
+                + "  <div style=\"text-align: center; margin-bottom: 24px;\">"
+                + "    <h2 style=\"color: #0F172A; font-size: 24px; font-weight: 800; margin: 0;\">Securize<span style=\"color: #0EA5E9;\">Vault</span></h2>"
+                + "  </div>"
+                + "  <hr style=\"border: none; border-top: 1.5px solid #F1F5F9; margin-bottom: 24px;\" />"
+                + "  <h3 style=\"color: #1E293B; font-size: 18px; font-weight: 700; margin-top: 0;\">Hello " + user.getUsername() + " 👋,</h3>"
+                + "  <p style=\"font-size: 14px; line-height: 1.6; color: #475569;\">You requested a password reset for your <strong>SecurizeVault</strong> account. Use the 6-digit OTP below to verify your identity: 🔒</p>"
+                + "  <div style=\"text-align: center; margin: 30px 0;\">"
+                + "    <div style=\"display: inline-block; padding: 16px 32px; background: linear-gradient(135deg, #0EA5E9 0%, #0284C7 100%); color: #FFFFFF; font-weight: 800; font-size: 28px; letter-spacing: 8px; border-radius: 14px; box-shadow: 0 4px 12px rgba(14, 165, 233, 0.25);\">"
+                + otp
+                + "    </div>"
+                + "  </div>"
+                + "  <p style=\"font-size: 13px; color: #475569; text-align: center;\">This OTP is valid for <strong>10 minutes</strong>. Do not share this code with anyone.</p>"
+                + "  <p style=\"font-size: 12px; color: #94A3B8; margin-top: 24px;\">If you did not make this request, please ignore this email. Your credentials remain safe.</p>"
+                + "  <hr style=\"border: none; border-top: 1.5px solid #F1F5F9; margin: 24px 0;\" />"
+                + "  <p style=\"font-size: 12px; color: #64748B; text-align: center; margin: 0;\">Warm regards,<br /><strong>SecurizeVault Security Team</strong></p>"
+                + "</div>";
+
         try {
-            MimeMessage mimeMessage = mailSender.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, "utf-8");
+            if (mailWebhookUrl != null && !mailWebhookUrl.isBlank()) {
+                sendViaWebhook(user.getEmail(), subject, htmlContent);
+            } else {
+                MimeMessage mimeMessage = mailSender.createMimeMessage();
+                MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, "utf-8");
 
-            if (mailFrom != null && !mailFrom.isBlank()) {
-                helper.setFrom(mailFrom);
+                if (mailFrom != null && !mailFrom.isBlank()) {
+                    helper.setFrom(mailFrom);
+                }
+                helper.setTo(user.getEmail());
+                helper.setSubject(subject);
+                helper.setText(htmlContent, true);
+
+                mailSender.send(mimeMessage);
             }
-            helper.setTo(user.getEmail());
-            helper.setSubject("🔑 SecurizeVault - Your 6-Digit Verification OTP 🔒");
-
-            String htmlContent = "<div style=\"font-family: 'Outfit', 'Inter', sans-serif; max-width: 600px; margin: 0 auto; padding: 30px; background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 24px; color: #1E293B;\">"
-                    + "  <div style=\"text-align: center; margin-bottom: 24px;\">"
-                    + "    <h2 style=\"color: #0F172A; font-size: 24px; font-weight: 800; margin: 0;\">Securize<span style=\"color: #0EA5E9;\">Vault</span></h2>"
-                    + "  </div>"
-                    + "  <hr style=\"border: none; border-top: 1.5px solid #F1F5F9; margin-bottom: 24px;\" />"
-                    + "  <h3 style=\"color: #1E293B; font-size: 18px; font-weight: 700; margin-top: 0;\">Hello " + user.getUsername() + " 👋,</h3>"
-                    + "  <p style=\"font-size: 14px; line-height: 1.6; color: #475569;\">You requested a password reset for your <strong>SecurizeVault</strong> account. Use the 6-digit OTP below to verify your identity: 🔒</p>"
-                    + "  <div style=\"text-align: center; margin: 30px 0;\">"
-                    + "    <div style=\"display: inline-block; padding: 16px 32px; background: linear-gradient(135deg, #0EA5E9 0%, #0284C7 100%); color: #FFFFFF; font-weight: 800; font-size: 28px; letter-spacing: 8px; border-radius: 14px; box-shadow: 0 4px 12px rgba(14, 165, 233, 0.25);\">"
-                    + otp
-                    + "    </div>"
-                    + "  </div>"
-                    + "  <p style=\"font-size: 13px; color: #475569; text-align: center;\">This OTP is valid for <strong>10 minutes</strong>. Do not share this code with anyone.</p>"
-                    + "  <p style=\"font-size: 12px; color: #94A3B8; margin-top: 24px;\">If you did not make this request, please ignore this email. Your credentials remain safe.</p>"
-                    + "  <hr style=\"border: none; border-top: 1.5px solid #F1F5F9; margin: 24px 0;\" />"
-                    + "  <p style=\"font-size: 12px; color: #64748B; text-align: center; margin: 0;\">Warm regards,<br /><strong>SecurizeVault Security Team</strong></p>"
-                    + "</div>";
-
-            helper.setText(htmlContent, true);
-
-            mailSender.send(mimeMessage);
             System.out.println("[MemoryVerse] OTP verification email sent successfully.");
         } catch (Exception e) {
             System.err.println("[MemoryVerse] Email send failed (" + e.getClass().getSimpleName() + "). Check mail configuration.");
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to send OTP email. Please check mail configuration.");
+        }
+    }
+
+    private void sendViaWebhook(String to, String subject, String htmlBody) throws Exception {
+        Map<String, String> payload = new HashMap<>();
+        payload.put("to", to);
+        payload.put("subject", subject);
+        payload.put("htmlBody", htmlBody);
+        if (mailWebhookSecret != null && !mailWebhookSecret.isBlank()) {
+            payload.put("secret", mailWebhookSecret);
+        }
+
+        String json = new ObjectMapper().writeValueAsString(payload);
+        HttpClient client = HttpClient.newBuilder()
+                .followRedirects(HttpClient.Redirect.NORMAL)
+                .connectTimeout(Duration.ofSeconds(15))
+                .build();
+
+        HttpRequest httpRequest = HttpRequest.newBuilder()
+                .uri(URI.create(mailWebhookUrl.trim()))
+                .timeout(Duration.ofSeconds(20))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json))
+                .build();
+
+        HttpResponse<String> response = client.send(httpRequest, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            throw new RuntimeException("Webhook returned HTTP " + response.statusCode());
+        }
+        if (response.body() != null && response.body().contains("\"ok\":false")) {
+            throw new RuntimeException("Webhook rejected request");
         }
     }
 
